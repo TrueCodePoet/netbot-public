@@ -1,6 +1,15 @@
-# netbot
+# Netbot
 
-netbot is a secure, agent-runtime-driven automation bot for group messaging workflows.
+> **Project status: early-stage prototype**
+>
+> Netbot is experimental software. Core orchestration, runtime bridging, skills,
+> scheduling, channel integrations, and container isolation are implemented and
+> tested, but APIs, configuration formats, and deployment workflows may change.
+> Do not expose an installation to untrusted users without independent security
+> review and operational hardening.
+
+Netbot is a self-hosted, agent-runtime-driven automation platform for group
+messaging and workflow automation.
 
 It combines:
 
@@ -21,6 +30,108 @@ netbot is designed for operators who want an AI assistant that can:
 - keep runtime controls explicit and auditable.
 
 In short: it is an operations-focused agent host, not a direct model SDK.
+
+## Before you start
+
+Netbot does not include an LLM. You must provide one supported runtime and its
+credentials:
+
+- GitHub Copilot via `COPILOT_GITHUB_TOKEN`
+- Claude via `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY`
+- OpenAI-compatible BYOK via `OPENAI_API_KEY` and, when needed, `OPENAI_BASE_URL`
+
+Install these prerequisites before running the examples:
+
+- .NET 10 SDK
+- Docker Desktop or another Docker-compatible runtime
+- Node.js 22+ and `tsx` for TypeScript skills and container tools
+- PowerShell on Windows; Bash can be used for Docker commands on Linux/macOS
+
+The first run should use a disposable data directory. Never put real keys in
+`server-plane.local.json`, `functional/.env.example`, source files, or committed
+documentation. Use `functional/.env.local` or environment variables, and keep
+those files untracked.
+
+## Quick start
+
+The functional workflow is the simplest way to verify a local installation.
+
+From the repository root on Windows PowerShell:
+
+```powershell
+Copy-Item .\functional\.env.example .\functional\.env.local
+notepad .\functional\.env.local
+```
+
+Set exactly one runtime credential in `functional/.env.local` and leave the
+other provider values empty. For an initial local smoke run, use host execution
+and disable the container guard unless you already have a guard image:
+
+```dotenv
+NETBOT_BOT_EXECUTION_MODE=host
+NETBOT_SKILL_EXECUTION_MODE=host
+NETBOT_CONTAINER_GUARD_MODE=off
+COPILOT_GITHUB_TOKEN=<your-token>
+```
+
+Use `ANTHROPIC_AUTH_TOKEN` or `OPENAI_API_KEY` instead when those are your
+selected providers. The angle-bracket values are examples, not credentials.
+
+Then run the workflow:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\functional\run-local.ps1
+```
+
+The script builds or uses the configured runtime, runs a functional turn, and
+writes diagnostic output under the ignored `build/` directory. For a clean
+rerun:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\functional\run-local.ps1 -ClearSessions -Cleanup
+```
+
+If the command fails, run the configuration checks directly:
+
+```powershell
+dotnet run --project .\src\netbot.App -- doctor --json
+dotnet run --project .\src\netbot.App -- runtime status --json
+```
+
+## Local server plane
+
+Use the server plane when you want the API, web UI, channel sidecars, route
+bindings, and multiple configured agents running together. It is more involved
+than the functional quick start.
+
+1. Copy `functional/.env.example` to `functional/.env.local` and set the
+	credentials and channel values needed by your environment.
+2. Edit `server-plane.local.json`. Replace the sample agent names, models, JIDs,
+	and endpoint settings with your own values. Set the bootstrap and JWT values
+	through environment variables, not directly in the JSON file.
+3. Build the bot image:
+
+```powershell
+docker build -f .\containers\bot\Dockerfile -t netbot-bot:local .
+```
+
+4. Start the plane:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\restart-local-plane.ps1
+```
+
+5. Open `http://127.0.0.1:5256/runtime` and check the configured agent runtime
+	state. The API listens on `127.0.0.1:5225` by default.
+
+Stop the local plane with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\stop-local-plane.ps1
+```
+
+Use `docs/local-development.md` for channel setup, API bootstrap, runtime
+overrides, and troubleshooting.
 
 ## Documentation map
 
@@ -159,62 +270,6 @@ The bot container resolves `host.docker.internal` internally for nested skill co
 For an optional local OpenAI-compatible BYOK provider, see:
 
 - `functional/runtime-service-openai/README.md`
-
-## Quick start (local server plane)
-
-This is the preferred local operator path for mixed-runtime validation.
-
-1. Configure the shared functional env file once:
-
-```powershell
-Copy-Item .\functional\.env.example .\functional\.env.local
-```
-
-2. Choose the runtime credentials the stack should resolve:
-
-- `GITHUB_TOKEN_FILE` or `COPILOT_GITHUB_TOKEN` for native Copilot auth
-- `ANTHROPIC_API_KEY` for Claude BYOK
-- optional OpenAI-compatible BYOK values such as `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL` for host defaults or local provider testing
-
-3. Build the bot image and reconcile the local plane:
-
-```powershell
-docker build -f .\containers\bot\Dockerfile -t netbot-bot:local .
-powershell -ExecutionPolicy Bypass -File .\scripts\restart-local-plane.ps1
-```
-
-4. Open the runtime page and verify the effective per-agent runtimes:
-
-- Each configured agent should resolve to its selected engine and model.
-
-## Quick start (local functional path)
-
-This is the fastest way to validate end-to-end behavior.
-
-1) Configure netbot functional env:
-
-```powershell
-Copy-Item .\functional\.env.example .\functional\.env.local
-```
-
-2) Choose one runtime credential path:
-
-- direct Copilot or BYOK provider auth through shell environment variables such as `COPILOT_GITHUB_TOKEN`, `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`
-- an optional local OpenAI-compatible BYOK endpoint by also configuring `functional\runtime-service-openai\.env.local` and setting `OPENAI_BASE_URL`
-
-For the optional local provider path:
-
-```powershell
-Copy-Item .\functional\runtime-service-openai\.env.example .\functional\runtime-service-openai\.env.local
-```
-
-3) Run one-command local workflow:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\functional\run-local.ps1
-```
-
-This executes a functional LLM flow and writes artifacts under `build/functional-llm/`. When `OPENAI_BASE_URL` points at a local provider, the script starts the local runtime service automatically if it is not already healthy.
 
 ## Local application pools
 
