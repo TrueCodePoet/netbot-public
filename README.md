@@ -45,10 +45,9 @@ The current operator baseline is the JSON-driven local server plane:
 - `scripts/restart-local-plane.ps1` reconciles that file into a running local topology.
 - the runtime page at `http://127.0.0.1:5256/runtime` is the fastest way to verify effective runtime selection and heartbeat state.
 
-The checked-in local stack currently demonstrates the mixed-runtime pattern directly:
-
-- `JarvisAgent` on `claude-cli` with `claude-opus-4-1`
-- `SteveJobsAgent` on `copilot-sdk` with `gpt-5.4`
+The checked-in local stack demonstrates the mixed-runtime pattern with multiple
+independently configured agents. Replace the sample agent and model settings with
+your own runtime configuration before starting it.
 
 Use the older one-off functional harnesses only when you need a narrow channel-only scenario that is not already covered by the local server plane.
 
@@ -186,8 +185,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\restart-local-plane.ps1
 
 4. Open the runtime page and verify the effective per-agent runtimes:
 
-- Jarvis should resolve to `claude-cli` + `claude-opus-4-1`
-- Steve should resolve to `copilot-sdk` + `gpt-5.4`
+- Each configured agent should resolve to its selected engine and model.
 
 ## Quick start (local functional path)
 
@@ -457,7 +455,7 @@ scripts/deploy.ps1 -Env prod -Push
 cd /opt/netbot
 
 # Set secrets
-echo "OPENAI_API_KEY=sk-..." > .env
+echo "OPENAI_API_KEY=<provider-key>" > .env
 
 # Pull images and start
 docker compose --env-file .env up -d

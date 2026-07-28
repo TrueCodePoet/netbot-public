@@ -11,7 +11,7 @@ Implemented in this branch:
 - Claude turns execute through a Node helper that uses Anthropic's Agent SDK and exposes netbot agent tools through an in-process MCP server.
 - runtime capability and status surfaces now treat Claude as a supported direct-tool runtime.
 - integration coverage exists for Claude runtime status, container wiring, and bridge registration.
-- a new `JarvisAgent` workspace and the checked-in local server plane (`server-plane.local.json`) provide Claude-backed persona validation alongside the Copilot-backed Steve agent.
+- the checked-in local server plane (`server-plane.local.json`) provides validation for Claude-backed and Copilot-backed runtime configurations.
 
 Current known gaps after implementation:
 
@@ -19,7 +19,7 @@ Current known gaps after implementation:
 - `RuntimeBridgeContext.ConfigDirectory` is still implicitly named `copilot-config` and has not yet been generalized.
 - Claude event normalization currently emits `text`, `reasoning`, `tool_start`, and `result`; richer `tool_progress` and `tool_result` parity is still pending.
 - enterprise auth modes are recognized in readiness checks, but only the `ANTHROPIC_API_KEY` path is implemented end to end.
-- the full integration suite still has one unrelated session-id assertion failure outside the Claude and Jarvis changes.
+- historical validation notes may mention failures that have since been resolved; use the current test suite as the source of truth.
 
 ## Goal
 

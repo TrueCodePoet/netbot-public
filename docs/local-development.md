@@ -20,10 +20,9 @@ This guide covers the supported local development flows for netbot: the JSON-dri
 
 This is the primary local operator path for the current product. `server-plane.local.json` is the source of truth for the local API, web UI, channel endpoints, route bindings, registered agents, and per-agent runtime overrides.
 
-The checked-in stack demonstrates the mixed-runtime baseline directly:
-
-- `JarvisAgent` on `claude-cli` with `claude-opus-4-1`
-- `SteveJobsAgent` on `copilot-sdk` with `gpt-5.4`
+The checked-in stack demonstrates a mixed-runtime baseline with multiple
+independently configured agents. Replace the sample agent and model settings with
+your own runtime configuration before starting it.
 
 Start or recycle the full plane from repo root:
 
@@ -40,7 +39,7 @@ What the script does:
 - exports `GITHUB_TOKEN_FILE` into the host/runtime environment when `runtime.githubTokenFile` is configured
 - waits for API, web, and channel health before returning
 
-Use the runtime page at `http://127.0.0.1:5256/runtime` to confirm effective engine/model selection after startup. The page is driven by `/api/runtime`, so it is the fastest way to verify that Jarvis and Steve are both live on separate runtimes at the same time.
+Use the runtime page at `http://127.0.0.1:5256/runtime` to confirm effective engine and model selection after startup. The page is driven by `/api/runtime` and shows the configured agents and their runtime state.
 
 The stack file is intentionally operator-editable. Common changes:
 
@@ -143,7 +142,7 @@ For a local-but-public deployment behind Traefik or another reverse proxy, keep 
 
 ```powershell
 # Private control API on loopback only
-$secretPath = Join-Path $PWD 'build\review-secrets\github-token.txt'
+$secretPath = 'C:\secrets\github-token.txt'
 $env:NETBOT_DATA_DIR = $PWD.Path
 $env:NETBOT_CONTROL_BOOTSTRAP_TOKEN = 'replace-with-a-long-random-bootstrap-token'
 $env:NETBOT_CONTROL_JWT_SIGNING_KEY = 'replace-with-a-long-random-signing-key-at-least-32-chars'

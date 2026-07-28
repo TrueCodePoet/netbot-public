@@ -1,5 +1,11 @@
 # Netbot Enterprise — Installation, Configuration & Support
 
+> **Status:** This document describes the planned enterprise deployment surface and
+> configuration model. The supported implementation today is the local .NET and
+> Docker Compose workflow documented in `README.md`, `docs/local-development.md`,
+> and `docs/release-checklist.md`. Examples marked “coming” or “planned” are not
+> currently available commands.
+
 ## Installation Paths
 
 ### Path 1: Docker Compose (Recommended for Production)
@@ -8,7 +14,7 @@ The simplest path to a running platform. Everything is containerized.
 
 ```bash
 # Download the compose file
-curl -fsSL https://raw.githubusercontent.com/.../docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/TrueCodePoet/netbot-public/main/docker-compose.template.yml -o docker-compose.template.yml
 
 # Copy and edit the environment file
 cp .env.example .env
@@ -50,9 +56,9 @@ cp functional/.env.example functional/.env.local
 
 # Start the local plane
 ./scripts/restart-local-plane.ps1        # Windows
-./scripts/restart-local-plane.sh         # Linux / macOS (coming)
+./scripts/restart-local-plane.ps1        # Windows PowerShell; Linux/macOS script is planned
 
-# Or use the setup wizard (coming)
+# The setup wizard is planned; use the documented CLI setup flow for now.
 dotnet run --project src/netbot.App -- setup
 ```
 
@@ -66,7 +72,7 @@ For machines that will only run agent containers, not the full platform:
 # Prerequisites: .NET 10 runtime, Docker
 
 # Install
-curl -fsSL https://raw.githubusercontent.com/.../install-node.sh | bash
+# Remote-node installation is planned and no install-node.sh is currently published.
 
 # Register with your control plane
 netbot-node --control-plane https://your-netbot-instance.com \

@@ -18,7 +18,7 @@ This guide summarizes the functional test scripts in `functional/` and when to u
 Legacy cleanup:
 
 - the old `functional/llm-discord-jarvis`, `functional/llm-discord-steve-jobs`, and `functional/llm-discord-dual-persona` harnesses have been removed
-- use the local server plane for Jarvis + Steve mixed-runtime validation instead of persona-specific Discord launchers
+- use the local server plane for mixed-runtime validation instead of persona-specific Discord launchers
 - channel-specific wrappers for Teams, Signal, Slack, Telegram, and WhatsApp have also been removed to keep the functional surface focused on distinct coverage paths
 
 ## Common setup
@@ -57,11 +57,11 @@ Primary validation points:
 
 - `http://127.0.0.1:5256/runtime` shows effective per-agent runtime projections
 - `GET /api/runtime` returns the same data for automation
-- `POST /api/sessions/JarvisAgent/chat` and `POST /api/sessions/SteveJobsAgent/chat` are the direct control-plane probes for the two named agents
+- `POST /api/sessions/{agentFolder}/chat` is the direct control-plane probe for a configured agent
 
 Current checked-in expectation:
 
-- Jarvis resolves to `claude-cli` + `claude-opus-4-1`
+- Each configured agent resolves to its selected engine and model
 - Steve resolves to `copilot-sdk` + `gpt-5.4`
 
 This is now the canonical validation path for the mixed-runtime Discord personas.
