@@ -1,0 +1,34 @@
+name: netbot-ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore netbot.slnx
+
+      - name: Build
+        run: dotnet build netbot.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test netbot.slnx -c Release --no-build

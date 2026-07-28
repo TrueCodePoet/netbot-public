@@ -1,0 +1,392 @@
+@page "/tasks"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+@inject IJSRuntime JS
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Operations</p>
+        <h1>Tasks</h1>
+        <p class="page-summary">Review scheduled work, see when each task runs next, and pause, resume, or cancel tasks with clearer operational context.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-outline-primary" @onclick="LoadAsync">Refresh</button>
+    </div>
+</div>
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Tasks could not be loaded</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+
+@if (statusMessage is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Task updated</h2>
+        <p>@statusMessage</p>
+    </div>
+}
+
+@if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">Sign in to manage tasks</h2>
+        <p>Scheduled task management is available only to authenticated operators.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (tasks is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading tasks</h2>
+        <p>Reading scheduled task metadata and the latest run state.</p>
+    </div>
+}
+else if (tasks.Count == 0)
+{
+    <div class="empty-state">
+        <h2 class="h4">No tasks scheduled</h2>
+        <p>Once tasks are created, this page will show their run cadence, latest result, and available controls.</p>
+    </div>
+}
+else
+{
+    var filteredTasks = GetFilteredTasks();
+
+    <div class="metric-grid">
+        <div class="metric-card">
+            <p class="metric-label">Total tasks</p>
+            <p class="metric-value">@tasks.Count</p>
+            <p class="metric-note">Scheduled entries currently tracked by the control plane.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Active</p>
+            <p class="metric-value">@tasks.Count(task => string.Equals(task.Status, "active", StringComparison.OrdinalIgnoreCase))</p>
+            <p class="metric-note">Tasks that will run automatically when due.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Paused</p>
+            <p class="metric-value">@tasks.Count(task => string.Equals(task.Status, "paused", StringComparison.OrdinalIgnoreCase))</p>
+            <p class="metric-note">Tasks kept in place but not currently executing.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Disabled</p>
+            <p class="metric-value">@tasks.Count(task => string.Equals(task.Status, "disabled", StringComparison.OrdinalIgnoreCase))</p>
+            <p class="metric-note">Tasks held behind the circuit breaker after repeated failures.</p>
+        </div>
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="section-heading">
+            <div>
+                <h2 class="h5 mb-1">Filters</h2>
+                <p class="section-subtitle">Default view shows only active tasks so the task list stays clean on first load.</p>
+            </div>
+        </div>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Status</span>
+                <select class="form-select" @bind="selectedStatusFilter">
+                    @foreach (var option in TaskStatusFilterOptions)
+                    {
+                        <option value="@option.Value">@option.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Search</span>
+                <input class="form-control" @bind="taskSearchText" @bind:event="oninput" placeholder="Task id, group, chat, prompt" />
+            </div>
+        </div>
+    </div>
+
+    @if (filteredTasks.Count == 0)
+    {
+        <div class="empty-state section-spacer">
+            <h2 class="h4">No matching tasks</h2>
+            <p>Adjust the filters to reveal paused, completed, disabled, or historical tasks.</p>
+        </div>
+    }
+    else
+    {
+        <div class="stack-list section-spacer">
+            @foreach (var task in filteredTasks)
+            {
+                <div class="list-card">
+                    <div class="list-card-header">
+                        <div>
+                            <h2 class="list-card-title">@task.Id</h2>
+                            <p class="list-card-subtitle">@task.GroupFolder · @task.ChatJid</p>
+                        </div>
+                        <span class="status-chip @GetTaskStatusClass(task.Status)">@FormatTaskStatus(task.Status)</span>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">Schedule</span>
+                            <p class="detail-value">@FormatSchedule(task)</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Next run</span>
+                            <p class="detail-value">@(task.NextRun?.ToLocalTime().ToString("g") ?? "Not scheduled")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Last run</span>
+                            <p class="detail-value">@(task.LastRun?.ToLocalTime().ToString("g") ?? "Never")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Last attempt</span>
+                            <p class="detail-value">@(task.LastAttemptedAt?.ToLocalTime().ToString("g") ?? "Never")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Context mode</span>
+                            <p class="detail-value">@task.ContextMode</p>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(task.LastStatus) || !string.IsNullOrWhiteSpace(task.LastResult) || !string.IsNullOrWhiteSpace(task.LastError))
+                    {
+                        <div class="callout @(string.Equals(task.LastStatus, "failed", StringComparison.OrdinalIgnoreCase) ? "callout-danger" : "callout-info")">
+                            <h3 class="h6 mb-0">Latest run</h3>
+                            <p>Status: @(task.LastStatus ?? task.LatestRunStatus ?? "Unknown")</p>
+                            @if (task.LastDurationMs is not null)
+                            {
+                                <p>Duration: @FormatDuration(task.LastDurationMs.Value)</p>
+                            }
+                            @if (task.ConsecutiveFailureCount > 0)
+                            {
+                                <p>Consecutive failures: @task.ConsecutiveFailureCount</p>
+                            }
+                            @if (task.DisabledAt is not null)
+                            {
+                                <p>Disabled at: @task.DisabledAt.Value.ToLocalTime().ToString("g")</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(task.LastResult))
+                            {
+                                <p>@task.LastResult</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(task.LastError))
+                            {
+                                <p>@task.LastError</p>
+                            }
+                        </div>
+                    }
+                    <div class="action-row">
+                        @if (string.Equals(task.Status, "active", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button class="btn btn-outline-warning btn-sm" @onclick="() => PauseAsync(task.Id)">Pause task</button>
+                        }
+                        else if (string.Equals(task.Status, "paused", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(task.Status, "disabled", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button class="btn btn-outline-success btn-sm" @onclick="() => ResumeAsync(task.Id)">Resume task</button>
+                        }
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => CancelAsync(task)">Cancel task</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private static readonly IReadOnlyList<(string Value, string Label)> TaskStatusFilterOptions =
+    [
+        ("active", "Active only"),
+        ("all", "All statuses"),
+        ("paused", "Paused"),
+        ("disabled", "Disabled"),
+        ("completed", "Completed"),
+        ("cancelled", "Cancelled")
+    ];
+
+    private IReadOnlyList<TaskSummary>? tasks;
+    private string? errorMessage;
+    private string? statusMessage;
+    private string selectedStatusFilter = "active";
+    private string taskSearchText = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            tasks = await ApiClient.GetTasksAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task PauseAsync(string taskId)
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.PauseTaskAsync(taskId);
+            statusMessage = result?.Message;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task ResumeAsync(string taskId)
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.ResumeTaskAsync(taskId);
+            statusMessage = result?.Message;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task CancelAsync(TaskSummary task)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Cancel task {task.Id}? This removes it from future scheduling.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.CancelTaskAsync(task.Id);
+            statusMessage = result?.Message;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private static string FormatTaskStatus(string? status)
+        => string.IsNullOrWhiteSpace(status) ? "Unknown" : status;
+
+    private IReadOnlyList<TaskSummary> GetFilteredTasks()
+    {
+        if (tasks is null)
+        {
+            return [];
+        }
+
+        IEnumerable<TaskSummary> query = tasks;
+
+        if (!string.Equals(selectedStatusFilter, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(task => string.Equals(task.Status, selectedStatusFilter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(taskSearchText))
+        {
+            var search = taskSearchText.Trim();
+            query = query.Where(task =>
+                Contains(task.Id, search)
+                || Contains(task.GroupFolder, search)
+                || Contains(task.ChatJid, search)
+                || Contains(task.Prompt, search));
+        }
+
+        return query
+            .OrderBy(task => GetTaskSortKey(task.Status))
+            .ThenBy(task => task.NextRun ?? DateTimeOffset.MaxValue)
+            .ThenBy(task => task.Id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static bool Contains(string? value, string search)
+        => value?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string GetTaskStatusClass(string? status)
+        => status?.ToLowerInvariant() switch
+        {
+            "active" => "status-ready",
+            "paused" => "status-warning",
+            "disabled" => "status-error",
+            "completed" => "status-neutral",
+            "cancelled" => "status-error",
+            _ => "status-neutral"
+        };
+
+    private static int GetTaskSortKey(string? status)
+        => status?.ToLowerInvariant() switch
+        {
+            "active" => 0,
+            "paused" => 1,
+            "disabled" => 2,
+            _ => 3
+        };
+
+    private static string FormatDuration(int durationMs)
+    {
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        if (duration.TotalMinutes >= 1)
+        {
+            return $"{duration.TotalMinutes:0.#} min";
+        }
+
+        if (duration.TotalSeconds >= 1)
+        {
+            return $"{duration.TotalSeconds:0.#} sec";
+        }
+
+        return $"{durationMs} ms";
+    }
+
+    private static string FormatSchedule(TaskSummary task)
+        => task.ScheduleType.ToLowerInvariant() switch
+        {
+            "interval" => FormatInterval(task.ScheduleValue),
+            "cron" => $"Cron: {task.ScheduleValue}",
+            _ => $"{task.ScheduleType}: {task.ScheduleValue}"
+        };
+
+    private static string FormatInterval(string rawValue)
+    {
+        if (!long.TryParse(rawValue, out var milliseconds) || milliseconds <= 0)
+        {
+            return $"Interval: {rawValue}";
+        }
+
+        var interval = TimeSpan.FromMilliseconds(milliseconds);
+        if (interval.TotalDays >= 1 && interval.TotalDays == Math.Floor(interval.TotalDays))
+        {
+            var days = (int)interval.TotalDays;
+            return $"Every {days} day{(days == 1 ? string.Empty : "s")}";
+        }
+
+        if (interval.TotalHours >= 1 && interval.TotalHours == Math.Floor(interval.TotalHours))
+        {
+            var hours = (int)interval.TotalHours;
+            return $"Every {hours} hour{(hours == 1 ? string.Empty : "s")}";
+        }
+
+        if (interval.TotalMinutes >= 1 && interval.TotalMinutes == Math.Floor(interval.TotalMinutes))
+        {
+            var minutes = (int)interval.TotalMinutes;
+            return $"Every {minutes} minute{(minutes == 1 ? string.Empty : "s")}";
+        }
+
+        return $"Every {interval.TotalSeconds:0} seconds";
+    }
+}

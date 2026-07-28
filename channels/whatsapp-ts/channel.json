@@ -1,0 +1,42 @@
+{
+  "id": "whatsapp-ts",
+  "name": "WhatsApp (TypeScript)",
+  "description": "WhatsApp channel adapter using @whiskeysockets/baileys (WA Web). Connects via QR code on first run. Auth state is persisted to the mounted auth directory and survives container restarts.",
+  "version": "1.0.0",
+  "image": "netbot-channel-whatsapp-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "env": [
+    {
+      "name": "WHATSAPP_TRIGGER_PATTERN",
+      "description": "Optional: respond to messages matching this regex in a group even without a @mention. Default: respond only when @mentioned (or in 1:1 chats).",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder for messages to deliver. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [
+    {
+      "hostPath": "./data/whatsapp-auth",
+      "containerPath": "/ipc/auth",
+      "readOnly": false
+    }
+  ],
+  "ownsJidPatterns": ["@whatsapp-ts", "@whatsapp-ts.group"],
+  "capabilities": ["send", "typing", "reactions", "media"]
+}

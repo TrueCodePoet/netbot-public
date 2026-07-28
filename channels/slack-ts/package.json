@@ -1,0 +1,22 @@
+{
+  "name": "netbot-channel-slack-ts",
+  "version": "1.0.0",
+  "description": "Slack channel adapter for netbot using Slack Bolt (Socket Mode)",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@slack/bolt": "^3.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

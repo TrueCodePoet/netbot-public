@@ -1,0 +1,63 @@
+{
+  "id": "discord-ts",
+  "name": "Discord (TypeScript)",
+  "description": "Discord channel adapter using discord.js v14. Supports guild text channels, DMs, slash commands (/reset, /status, /model), and basic voice channel management.",
+  "version": "1.0.0",
+  "image": "netbot-channel-discord-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "2",
+  "env": [
+    {
+      "name": "BOT_TOKEN",
+      "description": "Discord bot token from the Discord Developer Portal (Bot section).",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "CLIENT_ID",
+      "description": "Discord application/client ID for slash command registration.",
+      "required": true,
+      "secret": false
+    },
+    {
+      "name": "GUILD_ID",
+      "description": "Optional: restrict slash command registration to a single guild ID during development. Omit for global commands.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "TRIGGER_PATTERN",
+      "description": "Optional: bot will also respond to messages matching this pattern even without a @mention. E.g. 'hey bot'. Default: respond only when @mentioned.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder for messages to deliver. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@discord-ts", "@discord-ts.dm"],
+  "capabilities": [
+    "outbound.text",
+    "outbound.typing",
+    "outbound.reaction",
+    "outbound.live.replace",
+    "outbound.asset.image",
+    "outbound.asset.file",
+    "channel.slashCommands",
+    "channel.voice"
+  ]
+}

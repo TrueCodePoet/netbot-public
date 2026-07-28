@@ -1,0 +1,105 @@
+{
+  "stackId": "local-agent-plane",
+  "envFiles": [
+    "functional/.env.local",
+    "functional/runtime-service-openai/.env.local"
+  ],
+  "runtime": {
+    "dataDir": ".",
+    "botImage": "${NETBOT_BOT_CONTAINER_IMAGE:netbot-bot:local}",
+    "containerImage": "${NETBOT_CONTAINER_IMAGE:netbot:latest}",
+    "containerGuardMode": "${NETBOT_CONTAINER_GUARD_MODE:off}",
+    "githubTokenFile": "build/review-secrets/github-token.txt",
+    "controlBootstrapToken": "${NETBOT_CONTROL_BOOTSTRAP_TOKEN:SET_ME_IN_ENV}",
+    "jwtSigningKey": "${NETBOT_CONTROL_JWT_SIGNING_KEY:SET_ME_IN_ENV}",
+    "webBootstrapToken": "${NETBOT_WEB_BOOTSTRAP_TOKEN:SET_ME_IN_ENV}"
+  },
+  "api": {
+    "bind": "127.0.0.1",
+    "port": 5225
+  },
+  "web": {
+    "enabled": true,
+    "bind": "0.0.0.0",
+    "port": 5256
+  },
+  "channels": [
+    {
+      "channelId": "discord-ts",
+      "buildImage": true
+    },
+    {
+      "channelId": "webhook-ts",
+      "buildImage": true,
+      "env": {
+        "WEBHOOK_PORT": "3979"
+      }
+    }
+  ],
+  "agents": [
+    {
+      "name": "Jarvis",
+      "folder": "JarvisAgent",
+      "registeredJid": "jarvis-agent@persona",
+      "runtime": {
+        "engine": "${JARVIS_RUNTIME_ENGINE:claude-cli}",
+        "model": "${JARVIS_MODEL:claude-opus-4-1}",
+        "botRuntimeImage": "${NETBOT_BOT_CONTAINER_IMAGE:netbot-bot:local}"
+      },
+      "communications": [
+        {
+          "kind": "endpoint",
+          "channelId": "discord-ts",
+          "endpointId": "discord-jarvis",
+          "displayName": "Jarvis Discord",
+          "accountId": "jarvis",
+          "chatJid": "${JARVIS_CHANNEL_JID}",
+          "settings": {
+            "CLIENT_ID": "${JARVIS_CLIENT_ID}",
+            "GUILD_ID": "${GUILD_ID}"
+          },
+          "secrets": {
+            "BOT_TOKEN": "${JARVIS_BOT_TOKEN}"
+          }
+        },
+        {
+          "kind": "source",
+          "channelId": "webhook-ts",
+          "source": "jarvis-web"
+        }
+      ]
+    },
+    {
+      "name": "Steve Jobs",
+      "folder": "SteveJobsAgent",
+      "registeredJid": "steve-jobs-agent@persona",
+      "runtime": {
+        "engine": "${STEVE_RUNTIME_ENGINE:copilot-sdk}",
+        "model": "${STEVE_MODEL:gpt-5.4}",
+        "botRuntimeImage": "${NETBOT_BOT_CONTAINER_IMAGE:netbot-bot:local}"
+      },
+      "communications": [
+        {
+          "kind": "endpoint",
+          "channelId": "discord-ts",
+          "endpointId": "discord-steve",
+          "displayName": "Steve Discord",
+          "accountId": "steve",
+          "chatJid": "${STEVE_CHANNEL_JID}",
+          "settings": {
+            "CLIENT_ID": "${STEVE_CLIENT_ID}",
+            "GUILD_ID": "${GUILD_ID}"
+          },
+          "secrets": {
+            "BOT_TOKEN": "${STEVE_BOT_TOKEN}"
+          }
+        },
+        {
+          "kind": "source",
+          "channelId": "webhook-ts",
+          "source": "steve-web"
+        }
+      ]
+    }
+  ]
+}

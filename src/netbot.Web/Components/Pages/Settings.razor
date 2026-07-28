@@ -1,0 +1,238 @@
+@page "/settings"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Settings</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Access</p>
+        <h1>Operator settings</h1>
+        <p class="page-summary">Review the signed-in operator, rotate the persisted bootstrap token, and manage the browser-local session.</p>
+    </div>
+    <div class="page-actions">
+        <a class="pill-link" href="/">Dashboard</a>
+        <a class="pill-link" href="login">Login</a>
+    </div>
+</div>
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Settings could not be updated</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+
+@if (statusMessage is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Settings updated</h2>
+        <p>@statusMessage</p>
+    </div>
+}
+
+@if (setupStatus?.NeedsBootstrap == true)
+{
+    <div class="callout callout-warning hero-card">
+        <h2 class="h4 mb-0">Finish setup before managing settings</h2>
+        <p>The control plane still needs first-run bootstrap, so operator-specific settings are not available yet.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="setup">Open setup</a>
+        </div>
+    </div>
+}
+else if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">No operator token in this browser</h2>
+        <p>Sign in first to rotate tokens or review the active operator identity.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (profile is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading operator profile</h2>
+        <p>Fetching persisted admin metadata and token management state.</p>
+    </div>
+}
+else
+{
+    <div class="surface-card">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">Current operator</h2>
+                <p class="section-subtitle">This is the identity currently trusted by the browser session.</p>
+            </div>
+            <span class="status-chip @(profile.Persisted ? "status-ready" : "status-warning")">@(profile.Persisted ? "Persisted admin" : "Install bootstrap")</span>
+        </div>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Display name</span>
+                <p class="detail-value">@profile.DisplayName</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Admin ID</span>
+                <p class="detail-value mono-inline">@profile.AdminId</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Created</span>
+                <p class="detail-value">@(profile.CreatedAt?.ToLocalTime().ToString("g") ?? "Not persisted")</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Last login</span>
+                <p class="detail-value">@(profile.LastLoginAt?.ToLocalTime().ToString("g") ?? "No recorded login")</p>
+            </div>
+        </div>
+    </div>
+
+    @if (profile.Persisted)
+    {
+        <div class="surface-card section-spacer">
+            <div class="section-heading">
+                <div>
+                    <h2 class="h4 mb-1">Rotate bootstrap token</h2>
+                    <p class="section-subtitle">Generate a new token and immediately replace the one used by this browser.</p>
+                </div>
+            </div>
+            <div class="form-shell">
+                <div>
+                    <label class="field-label">New bootstrap token</label>
+                    <input class="form-control" type="@(showNewBootstrapToken ? "text" : "password")" @bind="newBootstrapToken" />
+                    <div class="toolbar-inline mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="(() => showNewBootstrapToken = !showNewBootstrapToken)">@(showNewBootstrapToken ? "Hide" : "Reveal")</button>
+                    </div>
+                    <p class="field-help">Leave blank to let the server generate a fresh token automatically.</p>
+                </div>
+                <div class="page-actions">
+                    <button class="btn btn-primary" @onclick="RotateAsync">Rotate token</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (rotatedToken is not null)
+    {
+        <div class="callout callout-success section-spacer">
+            <h2 class="h5 mb-0">New bootstrap token ready</h2>
+            <p>Store this token securely. The previous token is no longer valid.</p>
+            <span class="mono-block">@(showRotatedToken ? rotatedToken : MaskToken(rotatedToken))</span>
+            <div class="page-actions">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="ToggleTokenVisibility">@(showRotatedToken ? "Hide token" : "Reveal token")</button>
+                <button class="btn btn-sm btn-outline-primary" @onclick="CopyTokenAsync">Copy token</button>
+            </div>
+            @if (copyStatusMessage is not null)
+            {
+                <p class="helper-text">@copyStatusMessage</p>
+            }
+        </div>
+    }
+
+    <div class="callout callout-info section-spacer">
+        <h2 class="h5 mb-0">Local browser session</h2>
+        <p>Clearing the local session removes the bootstrap token from this browser and returns you to login.</p>
+        <div class="page-actions">
+            <button class="btn btn-outline-secondary" @onclick="ClearLocalSession">Clear local session</button>
+        </div>
+    </div>
+}
+
+@code {
+    private SetupStatusSummary? setupStatus;
+    private OperatorProfileSummary? profile;
+    private string newBootstrapToken = string.Empty;
+    private bool showNewBootstrapToken;
+    private string? rotatedToken;
+    private bool showRotatedToken;
+    private string? copyStatusMessage;
+    private string? statusMessage;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            setupStatus = await ApiClient.GetSetupStatusAsync();
+            if (setupStatus?.NeedsBootstrap == true || !ApiClient.HasBootstrapToken)
+            {
+                profile = null;
+                return;
+            }
+
+            profile = await ApiClient.GetOperatorProfileAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task RotateAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.RotateBootstrapTokenAsync(string.IsNullOrWhiteSpace(newBootstrapToken) ? null : newBootstrapToken);
+            if (result?.Success != true || result.Payload is null)
+            {
+                errorMessage = result?.Message ?? "Token rotation failed.";
+                return;
+            }
+
+            rotatedToken = result.Payload.BootstrapToken;
+            newBootstrapToken = string.Empty;
+            showRotatedToken = false;
+            copyStatusMessage = null;
+            ApiClient.SetBootstrapToken(rotatedToken);
+            statusMessage = $"Rotated bootstrap token for {result.Payload.DisplayName}.";
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void ClearLocalSession()
+    {
+        ApiClient.ClearBootstrapToken();
+        Navigation.NavigateTo("/login");
+    }
+
+    private void ToggleTokenVisibility()
+    {
+        showRotatedToken = !showRotatedToken;
+    }
+
+    private async Task CopyTokenAsync()
+    {
+        if (string.IsNullOrWhiteSpace(rotatedToken))
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", rotatedToken);
+        copyStatusMessage = "Copied to clipboard.";
+    }
+
+    private static string MaskToken(string token)
+    {
+        if (token.Length <= 12)
+        {
+            return new string('*', token.Length);
+        }
+
+        return $"{token[..6]}...{token[^4..]}";
+    }
+}

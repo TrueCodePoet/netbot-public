@@ -1,0 +1,156 @@
+@page "/channels"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+
+<PageTitle>Channels</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Overview</p>
+        <h1>Channels</h1>
+        <p class="page-summary">Monitor channel service state, restart pressure, and the last status each sidecar reported back to the control plane.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-outline-primary" @onclick="LoadAsync">Refresh</button>
+    </div>
+</div>
+
+@if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">Sign in to inspect channel state</h2>
+        <p>Channel status comes from authenticated control-plane endpoints.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Channel data could not be loaded</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+else if (channels is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading channels</h2>
+        <p>Reading channel service-manager state and the latest heartbeat each channel reported.</p>
+    </div>
+}
+else
+{
+    <div class="metric-grid">
+        <div class="metric-card">
+            <p class="metric-label">Total channels</p>
+            <p class="metric-value">@channels.Count</p>
+            <p class="metric-note">Discovered from channel manifests and runtime status.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Running</p>
+            <p class="metric-value">@channels.Count(channel => IsPositiveChannelState(channel.State))</p>
+            <p class="metric-note">Channels that appear healthy at the service-manager layer.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Needs attention</p>
+            <p class="metric-value">@channels.Count(channel => HasChannelIssue(channel))</p>
+            <p class="metric-note">Failed, stopped, or error-reporting channels.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Recent restarts</p>
+            <p class="metric-value">@channels.Sum(channel => channel.RestartCount)</p>
+            <p class="metric-note">Total restart attempts across all channel services.</p>
+        </div>
+    </div>
+
+    <div class="stack-list section-spacer">
+        @foreach (var channel in channels.OrderBy(channel => HasChannelIssue(channel) ? 0 : 1).ThenBy(channel => channel.ChannelName, StringComparer.OrdinalIgnoreCase))
+        {
+            <div class="list-card">
+                <div class="list-card-header">
+                    <div>
+                        <h2 class="list-card-title">@channel.ChannelName</h2>
+                        <p class="list-card-subtitle mono-inline">@channel.ChannelId</p>
+                    </div>
+                    <span class="status-chip @GetChannelStatusClass(channel.State)">@FormatChannelState(channel.State)</span>
+                </div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <span class="detail-label">Reported state</span>
+                        <p class="detail-value">@(channel.ReportedState ?? "No heartbeat reported")</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Restart count</span>
+                        <p class="detail-value">@channel.RestartCount</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Last message</span>
+                        <p class="detail-value">@(channel.LastMessageAt?.ToLocalTime().ToString("g") ?? "No channel activity reported")</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Reported since</span>
+                        <p class="detail-value">@(channel.ReportedSince?.ToLocalTime().ToString("g") ?? "Unknown")</p>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(channel.LastError))
+                {
+                    <div class="callout callout-danger">
+                        <h3 class="h6 mb-0">Last error</h3>
+                        <p>@channel.LastError</p>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ChannelSummary>? channels;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            if (!ApiClient.HasBootstrapToken)
+            {
+                channels = null;
+                return;
+            }
+
+            channels = await ApiClient.GetChannelsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private static bool HasChannelIssue(ChannelSummary channel)
+        => !IsPositiveChannelState(channel.State)
+            || !string.IsNullOrWhiteSpace(channel.LastError)
+            || (channel.ErrorCount ?? 0) > 0;
+
+    private static bool IsPositiveChannelState(string? state)
+        => state is not null && (state.Equals("running", StringComparison.OrdinalIgnoreCase) || state.Equals("connected", StringComparison.OrdinalIgnoreCase));
+
+    private static string FormatChannelState(string? state)
+        => string.IsNullOrWhiteSpace(state) ? "Unknown" : state.Replace('-', ' ');
+
+    private static string GetChannelStatusClass(string? state)
+        => state?.ToLowerInvariant() switch
+        {
+            "running" or "connected" => "status-ready",
+            "disabled" or "stopped" => "status-info",
+            "starting" or "restarting" => "status-warning",
+            "failed" => "status-error",
+            _ => "status-neutral"
+        };
+}

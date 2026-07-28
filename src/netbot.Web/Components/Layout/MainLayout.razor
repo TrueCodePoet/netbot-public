@@ -1,0 +1,58 @@
+﻿@inherits LayoutComponentBase
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main class="app-main">
+        <div class="top-row app-topbar px-4">
+            <div>
+                <div class="app-eyebrow">Operations Console</div>
+                <div class="app-title">netbot control hub</div>
+            </div>
+            <span class="session-pill @sessionToneClass">@sessionLabel</span>
+        </div>
+
+        <article class="content app-content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private string sessionLabel = "Operator session: not configured";
+    private string sessionToneClass = "session-pill-neutral";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ApiClient.HasBootstrapToken)
+        {
+            sessionLabel = "Operator session: not configured";
+            sessionToneClass = "session-pill-warning";
+            return;
+        }
+
+        try
+        {
+            var profile = await ApiClient.GetOperatorProfileAsync();
+            sessionLabel = profile is null
+                ? "Operator session: unavailable"
+                : $"Operator: {profile.DisplayName} ({(profile.Persisted ? "persisted" : "install")})";
+            sessionToneClass = profile is null ? "session-pill-warning" : "session-pill-ready";
+        }
+        catch
+        {
+            sessionLabel = "Operator session: token configured";
+            sessionToneClass = "session-pill-neutral";
+        }
+    }
+}

@@ -1,0 +1,150 @@
+name: netbot-quality-gates
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  coverage-flakiness:
+    name: Coverage and Flakiness
+    runs-on: ubuntu-latest
+    env:
+      MIN_COVERAGE_PERCENT: "70"
+      FLAKE_RUNS: "3"
+      MAX_FLAKY_FAILURES: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Collect coverage
+        run: dotnet test netbot.slnx -c Release --no-restore --collect:"XPlat Code Coverage" --results-directory TestResults
+      - name: Enforce line coverage threshold
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          minimum = float(os.environ["MIN_COVERAGE_PERCENT"])
+          files = glob.glob("TestResults/**/coverage.cobertura.xml", recursive=True)
+          if not files:
+              print("No coverage.cobertura.xml files were produced.")
+              sys.exit(1)
+
+          total_covered = 0
+          total_valid = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              covered = int(root.attrib.get("lines-covered", "0"))
+              valid = int(root.attrib.get("lines-valid", "0"))
+              total_covered += covered
+              total_valid += valid
+
+          if total_valid == 0:
+              print("Coverage reports contain zero valid lines.")
+              sys.exit(1)
+
+          actual = (total_covered / total_valid) * 100.0
+          print(f"Aggregated line coverage: {actual:.2f}% (minimum: {minimum:.2f}%)")
+          if actual < minimum:
+              sys.exit(1)
+          PY
+      - name: Enforce flakiness threshold
+        shell: bash
+        run: |
+          failures=0
+          for run in $(seq 1 "$FLAKE_RUNS"); do
+            echo "Flakiness check run $run/$FLAKE_RUNS"
+            if ! dotnet test tests/netbot.Infrastructure.Tests/netbot.Infrastructure.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~GroupQueueTests|FullyQualifiedName~IpcProcessorTests|FullyQualifiedName~HostMountAllowlistPolicyTests|FullyQualifiedName~LinuxContainerRunnerTests|FullyQualifiedName~ProcessContainerRunnerTests"; then
+              failures=$((failures + 1))
+            fi
+          done
+
+          echo "Flaky rerun failures: $failures (max allowed: $MAX_FLAKY_FAILURES)"
+          if [ "$failures" -gt "$MAX_FLAKY_FAILURES" ]; then
+            exit 1
+          fi
+
+  g1-unit:
+    name: G1 Unit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Run core + infrastructure unit tests
+        run: |
+          dotnet test tests/netbot.Core.Tests/netbot.Core.Tests.csproj -c Release --no-restore
+          dotnet test tests/netbot.Infrastructure.Tests/netbot.Infrastructure.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~GroupQueueTests|FullyQualifiedName~IpcProcessorTests|FullyQualifiedName~ContainerOutputParserTests"
+
+  g2-storage:
+    name: G2 Storage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Run storage tests
+        run: dotnet test tests/netbot.Infrastructure.Tests/netbot.Infrastructure.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~SqliteNetbotStoreTests|FullyQualifiedName~TaskSchedulerRunnerTests"
+
+  g3-integration:
+    name: G3 Integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Run integration tests
+        run: dotnet test tests/netbot.Integration.Tests/netbot.Integration.Tests.csproj -c Release --no-restore
+
+  g4-channel:
+    name: G4 Channel
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Run channel tests
+        run: dotnet test tests/netbot.Core.Tests/netbot.Core.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~WhatsAppChannelTests"
+
+  g5-security:
+    name: G5 Security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore netbot.slnx
+      - name: Run security-focused tests
+        run: dotnet test tests/netbot.Infrastructure.Tests/netbot.Infrastructure.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~HostMountAllowlistPolicyTests|FullyQualifiedName~LinuxContainerRunnerTests|FullyQualifiedName~ProcessContainerRunnerTests|FullyQualifiedName~IpcProcessorTests|FullyQualifiedName~MessageOrchestratorTests"

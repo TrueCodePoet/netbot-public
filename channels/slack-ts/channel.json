@@ -1,0 +1,54 @@
+{
+  "id": "slack-ts",
+  "name": "Slack (TypeScript)",
+  "description": "Slack channel adapter using Slack Bolt in Socket Mode. No open port required — uses an App-Level Token for a persistent WebSocket connection.",
+  "version": "1.0.0",
+  "image": "netbot-channel-slack-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "env": [
+    {
+      "name": "SLACK_BOT_TOKEN",
+      "description": "Bot OAuth token from Slack app settings (starts with xoxb-).",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "SLACK_SIGNING_SECRET",
+      "description": "Signing secret from Slack app settings → Basic Information.",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "SLACK_APP_TOKEN",
+      "description": "App-Level Token (starts with xapp-) required for Socket Mode.",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "TRIGGER_PATTERN",
+      "description": "Optional: respond to channel messages matching this regex even without an @mention.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@slack-ts", "@slack-ts.dm"],
+  "capabilities": ["send", "typing", "reactions", "markdown"]
+}

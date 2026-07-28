@@ -1,0 +1,49 @@
+{
+  "id": "webhook-ts",
+  "name": "Webhook / HTTP (TypeScript)",
+  "description": "Generic inbound webhook channel. Accepts POST /message requests from any system (IFTTT, Zapier, custom scripts, etc.) and delivers replies back via a configured callback URL or leaves them in the outbound IPC directory for polling.",
+  "version": "1.0.0",
+  "image": "netbot-channel-webhook-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "ports": ["3979:3979"],
+  "env": [
+    {
+      "name": "WEBHOOK_SECRET",
+      "description": "Optional: shared secret. If set, incoming requests must include X-Webhook-Secret header with this value.",
+      "required": false,
+      "secret": true
+    },
+    {
+      "name": "WEBHOOK_PORT",
+      "description": "Port the webhook HTTP server listens on inside the container. Default: 3979.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "WEBHOOK_CALLBACK_URL",
+      "description": "Optional: URL to POST reply messages back to. If omitted, replies are only available via GET /replies/:source.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@webhook-ts"],
+  "capabilities": ["send"]
+}

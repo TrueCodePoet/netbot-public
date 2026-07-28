@@ -1,0 +1,67 @@
+{
+  "id": "msteams-ts",
+  "name": "Microsoft Teams (TypeScript)",
+  "description": "Microsoft Teams channel adapter using the Bot Framework (botbuilder v4). Receives messages via an HTTPS webhook and delivers replies proactively using stored conversation references.",
+  "version": "1.0.0",
+  "image": "netbot-channel-msteams-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "ports": ["3978:3978"],
+  "env": [
+    {
+      "name": "MSTEAMS_APP_ID",
+      "description": "Azure Bot App ID (also called Microsoft App ID). Found on the Azure Bot resource overview page.",
+      "required": true,
+      "secret": false
+    },
+    {
+      "name": "MSTEAMS_APP_PASSWORD",
+      "description": "Azure Bot App Password / Client Secret. Created in the Azure App Registration under Certificates & secrets.",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "MSTEAMS_TENANT_ID",
+      "description": "Tenant ID for single-tenant bots. Leave unset for multi-tenant (common) bots.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "MSTEAMS_APP_TYPE",
+      "description": "Bot registration type: MultiTenant (default) or SingleTenant.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "PORT",
+      "description": "Port the Express webhook server listens on inside the container. Default: 3978.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "TRIGGER_PATTERN",
+      "description": "Optional: respond to messages matching this regex even without a @mention. Default: respond only when @mentioned in channels; always respond in personal (1:1) chats.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@msteams-ts"],
+  "capabilities": ["send", "markdown"]
+}

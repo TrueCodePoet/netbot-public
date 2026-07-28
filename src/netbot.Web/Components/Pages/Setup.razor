@@ -1,0 +1,158 @@
+@page "/setup"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+@inject NavigationManager Navigation
+
+<PageTitle>Setup</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Access</p>
+        <h1>First-run setup</h1>
+        <p class="page-summary">Use this page only when the control plane has not been bootstrapped yet. Once an admin exists, operator login and settings take over.</p>
+    </div>
+    <div class="page-actions">
+        <a class="pill-link" href="login">Login</a>
+        <a class="pill-link" href="settings">Settings</a>
+    </div>
+</div>
+
+@if (message is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Bootstrap completed</h2>
+        <p>@message</p>
+    </div>
+}
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Setup failed</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+
+@if (status is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Checking setup state</h2>
+        <p>Reading bootstrap requirements from the control plane.</p>
+    </div>
+}
+else if (!status.NeedsBootstrap)
+{
+    <div class="callout callout-success hero-card">
+        <h2 class="h4 mb-0">Setup is already complete</h2>
+        <p>This instance already has @status.AdminCount administrator account@(status.AdminCount == 1 ? string.Empty : "s"). Use login or settings instead of re-running bootstrap.</p>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Bootstrap required</span>
+                <p class="detail-value">No</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Install token configured</span>
+                <p class="detail-value">@(status.InstallBootstrapConfigured ? "Yes" : "No")</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Admin count</span>
+                <p class="detail-value">@status.AdminCount</p>
+            </div>
+        </div>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+            <a class="btn btn-outline-primary" href="settings">Open settings</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="hero-card">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">Bootstrap administrator</h2>
+                <p class="section-subtitle">Create the first admin and seed the browser with a usable bootstrap token.</p>
+            </div>
+            <span class="status-chip status-warning">Bootstrap required</span>
+        </div>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Install token configured</span>
+                <p class="detail-value">@(status.InstallBootstrapConfigured ? "Yes" : "No")</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Existing admins</span>
+                <p class="detail-value">@status.AdminCount</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="form-shell">
+            <div class="field-grid">
+                <div>
+                    <label class="field-label">Install token</label>
+                    <input class="form-control" type="@(showInstallToken ? "text" : "password")" @bind="installToken" />
+                    <div class="toolbar-inline mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="(() => showInstallToken = !showInstallToken)">@(showInstallToken ? "Hide" : "Reveal")</button>
+                    </div>
+                    <p class="field-help">Use the one-time install token that shipped with the control plane.</p>
+                </div>
+                <div>
+                    <label class="field-label">Admin display name</label>
+                    <input class="form-control" @bind="displayName" />
+                    <p class="field-help">This name appears across operator-facing screens.</p>
+                </div>
+                <div>
+                    <label class="field-label">Admin bootstrap token</label>
+                    <input class="form-control" type="@(showAdminBootstrapToken ? "text" : "password")" @bind="adminBootstrapToken" />
+                    <div class="toolbar-inline mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="(() => showAdminBootstrapToken = !showAdminBootstrapToken)">@(showAdminBootstrapToken ? "Hide" : "Reveal")</button>
+                    </div>
+                    <p class="field-help">Choose a strong bootstrap token. You can rotate it later from Settings.</p>
+                </div>
+            </div>
+            <div class="page-actions">
+                <button class="btn btn-primary" @onclick="BootstrapAsync">Bootstrap admin</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private SetupStatusSummary? status;
+    private string installToken = string.Empty;
+    private string displayName = "Administrator";
+    private string adminBootstrapToken = string.Empty;
+    private bool showInstallToken;
+    private bool showAdminBootstrapToken;
+    private string? message;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        status = await ApiClient.GetSetupStatusAsync();
+    }
+
+    private async Task BootstrapAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.BootstrapAdminAsync(new BootstrapAdminRequest(installToken, displayName, adminBootstrapToken));
+            if (result?.Success != true || result.Payload is null)
+            {
+                errorMessage = result?.Message ?? "Bootstrap failed.";
+                return;
+            }
+
+            ApiClient.SetBootstrapToken(result.Payload.BootstrapToken);
+            message = result.Message;
+            Navigation.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}

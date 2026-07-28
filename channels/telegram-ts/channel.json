@@ -1,0 +1,42 @@
+{
+  "id": "telegram-ts",
+  "name": "Telegram (TypeScript)",
+  "description": "Telegram channel adapter using Telegraf (Node.js). Connects via long polling — no webhook or open port required. Works behind NAT.",
+  "version": "1.0.0",
+  "image": "netbot-channel-telegram-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "env": [
+    {
+      "name": "TELEGRAM_BOT_TOKEN",
+      "description": "Telegram bot token from @BotFather (e.g. 123456:ABC-DEF…).",
+      "required": true,
+      "secret": true
+    },
+    {
+      "name": "TRIGGER_PATTERN",
+      "description": "Optional: respond to messages matching this regex in a group even without a @mention. Default: respond only when @mentioned (or in private chats).",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@telegram-ts"],
+  "capabilities": ["send", "typing", "reactions", "markdown"]
+}

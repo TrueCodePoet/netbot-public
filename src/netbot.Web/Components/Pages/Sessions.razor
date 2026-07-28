@@ -1,0 +1,164 @@
+@page "/sessions"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+@inject IJSRuntime JS
+
+<PageTitle>Sessions</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Operations</p>
+        <h1>Sessions</h1>
+        <p class="page-summary">Inspect persisted runtime sessions, artifact volume, and whether each session directory is still present on disk.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-outline-primary" @onclick="LoadAsync">Refresh</button>
+    </div>
+</div>
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Sessions could not be loaded</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+
+@if (statusMessage is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Session updated</h2>
+        <p>@statusMessage</p>
+    </div>
+}
+
+@if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">Sign in to manage sessions</h2>
+        <p>Persisted session state is available only to authenticated operators.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (sessions is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading sessions</h2>
+        <p>Reading persisted runtime sessions and their artifact counts.</p>
+    </div>
+}
+else if (sessions.Count == 0)
+{
+    <div class="empty-state">
+        <h2 class="h4">No persisted sessions yet</h2>
+        <p>Sessions will appear here after agents complete real runtime turns and persist state.</p>
+    </div>
+}
+else
+{
+    <div class="metric-grid">
+        <div class="metric-card">
+            <p class="metric-label">Stored sessions</p>
+            <p class="metric-value">@sessions.Count</p>
+            <p class="metric-note">Distinct group folders with runtime session metadata.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Directories present</p>
+            <p class="metric-value">@sessions.Count(session => session.DirectoryExists)</p>
+            <p class="metric-note">Session directories that still exist on disk.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Artifact-bearing sessions</p>
+            <p class="metric-value">@sessions.Count(session => session.HasArtifacts)</p>
+            <p class="metric-note">Sessions that produced one or more files.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Total files</p>
+            <p class="metric-value">@sessions.Sum(session => session.FileCount)</p>
+            <p class="metric-note">Files currently tracked under all session directories.</p>
+        </div>
+    </div>
+
+    <div class="stack-list section-spacer">
+        @foreach (var session in sessions.OrderByDescending(session => session.HasArtifacts).ThenBy(session => session.GroupFolder, StringComparer.OrdinalIgnoreCase))
+        {
+            <div class="list-card">
+                <div class="list-card-header">
+                    <div>
+                        <h2 class="list-card-title">@session.GroupFolder</h2>
+                        <p class="list-card-subtitle">Persisted session state for this agent folder.</p>
+                    </div>
+                    <span class="status-chip @(session.DirectoryExists ? "status-ready" : "status-error")">@(session.DirectoryExists ? "Directory present" : "Directory missing")</span>
+                </div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <span class="detail-label">Persisted session</span>
+                        <p class="detail-value mono-inline">@(session.PersistedSessionId ?? "No persisted session ID")</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Artifacts</span>
+                        <p class="detail-value">@session.FileCount file@(session.FileCount == 1 ? string.Empty : "s")</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Artifact status</span>
+                        <p class="detail-value">@(session.HasArtifacts ? "Artifacts present" : "No artifacts recorded")</p>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Directory path</span>
+                        <p class="detail-value mono-inline">@session.RuntimeSessionDirectory</p>
+                    </div>
+                </div>
+                <div class="action-row">
+                    <button class="btn btn-outline-danger btn-sm" @onclick="() => ResetAsync(session)">Reset session</button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<SessionSummary>? sessions;
+    private string? errorMessage;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            sessions = await ApiClient.GetSessionsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task ResetAsync(SessionSummary session)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Reset the persisted session for {session.GroupFolder}? This clears the current runtime session reference.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.ResetSessionAsync(session.GroupFolder);
+            statusMessage = result?.Message;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}

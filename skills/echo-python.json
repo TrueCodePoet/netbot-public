@@ -1,0 +1,8 @@
+{
+  "name": "echo-python",
+  "description": "Echo stdin using Python",
+  "runtime": "python",
+  "entryPoint": "examples/python-echo/echo.py",
+  "workingDirectory": "examples/python-echo",
+  "timeoutSeconds": 30
+}

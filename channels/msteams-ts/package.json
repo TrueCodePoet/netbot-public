@@ -1,0 +1,21 @@
+{
+  "name": "netbot-channel-msteams-ts",
+  "version": "1.0.0",
+  "description": "netbot Microsoft Teams channel skill — Bot Framework webhook + IPC file bus",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc && node dist/index.js"
+  },
+  "dependencies": {
+    "botbuilder": "^4.23.0",
+    "express": "^4.21.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.4.0"
+  }
+}

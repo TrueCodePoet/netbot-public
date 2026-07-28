@@ -1,0 +1,20 @@
+{
+  "name": "netbot-channel-signal-ts",
+  "version": "1.0.0",
+  "description": "Signal channel adapter for netbot via signal-cli REST API",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

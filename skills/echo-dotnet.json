@@ -1,0 +1,8 @@
+{
+  "name": "echo-dotnet",
+  "description": "Echo stdin using a .NET skill",
+  "runtime": "dotnet",
+  "entryPoint": "examples/dotnet-echo/dotnet-echo.csproj",
+  "workingDirectory": "examples/dotnet-echo",
+  "timeoutSeconds": 30
+}

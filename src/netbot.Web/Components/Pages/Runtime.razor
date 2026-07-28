@@ -1,0 +1,336 @@
+@page "/runtime"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+
+<PageTitle>Runtime</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Overview</p>
+        <h1>Runtime health</h1>
+        <p class="page-summary">Review engine readiness, credential state, and the supporting directories the runtime depends on.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-outline-primary" @onclick="LoadAsync">Refresh</button>
+    </div>
+</div>
+
+@if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">Sign in to inspect runtime health</h2>
+        <p>The runtime page uses authenticated control-plane data. Sign in first, then come back here for deeper diagnostics.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Runtime information is unavailable</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+else if (runtime is null || health is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading runtime details</h2>
+        <p>Collecting engine status, credentials, and required directory checks.</p>
+    </div>
+}
+else
+{
+    var agentRuntimes = runtime.AgentRuntimes;
+    var healthyRuntimeCount = agentRuntimes.Count(agent => agent.Ready);
+    var noHeartbeatCount = agentRuntimes.Count(agent => string.Equals(agent.HealthStatus, "no-heartbeat", StringComparison.OrdinalIgnoreCase));
+    var runtimeAttentionCount = agentRuntimes.Count - healthyRuntimeCount;
+
+    <div class="metric-grid">
+        <div class="metric-card">
+            <p class="metric-label">Configured runtimes</p>
+            <p class="metric-value">@agentRuntimes.Count</p>
+            <p class="metric-note">Effective per-agent runtime projections.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Healthy</p>
+            <p class="metric-value">@healthyRuntimeCount</p>
+            <p class="metric-note">Heartbeat status is ready, running, healthy, or idle.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Need attention</p>
+            <p class="metric-value">@runtimeAttentionCount</p>
+            <p class="metric-note">Includes missing heartbeat and inactive runtimes.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">No heartbeat</p>
+            <p class="metric-value">@noHeartbeatCount</p>
+            <p class="metric-note">Runtimes with config but no fresh agent heartbeat.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Next task wake</p>
+            <p class="metric-value">@(runtime.NextTaskWake?.ToLocalTime().ToString("g") ?? "Idle")</p>
+            <p class="metric-note">Active tasks: @runtime.ActiveTaskCount · Disabled tasks: @runtime.DisabledTaskCount</p>
+        </div>
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">Configured runtimes</h2>
+                <p class="section-subtitle">Each agent can resolve to a different effective runtime while still sharing the same local host plane.</p>
+            </div>
+            <span class="status-chip @(runtimeAttentionCount == 0 ? "status-ready" : "status-warning")">@(runtimeAttentionCount == 0 ? "All healthy" : $"{runtimeAttentionCount} need attention")</span>
+        </div>
+
+        @if (agentRuntimes.Count == 0)
+        {
+            <div class="empty-state">
+                <h3 class="h5">No runtime inventory yet</h3>
+                <p>Register groups in the control plane and their effective runtimes will appear here.</p>
+            </div>
+        }
+        else
+        {
+            <div class="stack-list">
+                @foreach (var agent in agentRuntimes.OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    <div class="list-card">
+                        <div class="list-card-header">
+                            <div>
+                                <h3 class="list-card-title">@agent.Name</h3>
+                                <p class="list-card-subtitle">@agent.Folder · @agent.Engine</p>
+                            </div>
+                            <div class="toolbar-inline">
+                                <span class="status-chip @GetRuntimeHealthClass(agent.HealthStatus)">@FormatRuntimeHealthLabel(agent.HealthStatus)</span>
+                                <span class="status-chip @GetPersistenceClass(agent.IsEphemeral)">@(agent.IsEphemeral ? "Ephemeral" : "Persistent")</span>
+                                <span class="status-chip @GetOverrideSourceClass(agent.OverrideSource)">@agent.OverrideSource</span>
+                            </div>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="detail-label">Model</span>
+                                <p class="detail-value">@(agent.Model ?? "Default")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Reasoning</span>
+                                <p class="detail-value">@(agent.ReasoningEffort ?? "off")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Credential status</span>
+                                <p class="detail-value">@agent.CredentialStatus</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Runtime session</span>
+                                <p class="detail-value mono-inline">@(agent.CurrentRuntimeSessionId ?? "No session")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Heartbeat</span>
+                                <p class="detail-value">@(agent.LastHeartbeatAt?.ToLocalTime().ToString("g") ?? "Not reported")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Heartbeat session</span>
+                                <p class="detail-value mono-inline">@(agent.LastHeartbeatRuntimeSessionId ?? "Not reported")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Bot runtime image</span>
+                                <p class="detail-value mono-inline">@(agent.BotRuntimeImage ?? "Default image")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Channels</span>
+                                <p class="detail-value">@(agent.AllowedChannels.Count == 0 ? "Platform default" : string.Join(", ", agent.AllowedChannels))</p>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(agent.HealthDetails))
+                        {
+                            <p class="mb-0">@agent.HealthDetails</p>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">Host defaults</h2>
+                <p class="section-subtitle">These are the runtime defaults the host applies before any per-agent overrides.</p>
+            </div>
+            <span class="status-chip @(runtime.Ready ? "status-ready" : "status-warning")">@(runtime.Ready ? "Host ready" : "Host needs attention")</span>
+        </div>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Default engine</span>
+                <p class="detail-value">@runtime.Engine</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Default model</span>
+                <p class="detail-value">@(runtime.Model ?? "Default")</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Credential mode</span>
+                <p class="detail-value">@runtime.CredentialMode</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Credential status</span>
+                <p class="detail-value">@runtime.CredentialStatus</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Bot runtime image</span>
+                <p class="detail-value mono-inline">@(runtime.BotRuntimeImage ?? "Default image")</p>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Root path</span>
+                <p class="detail-value mono-inline">@health.RootPath</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">Required directories</h2>
+                <p class="section-subtitle">Missing runtime paths usually explain startup or persistence failures.</p>
+            </div>
+        </div>
+        <div class="stack-list">
+            @foreach (var directory in health.Directories.OrderBy(directory => directory.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                <div class="list-card">
+                    <div class="list-card-header">
+                        <div>
+                            <h3 class="list-card-title">@directory.Key</h3>
+                        </div>
+                        <span class="status-chip @(directory.Value ? "status-ready" : "status-error")">@(directory.Value ? "Present" : "Missing")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="surface-card section-spacer">
+        <div class="section-heading">
+            <div>
+                <h2 class="h4 mb-1">System heartbeats</h2>
+                <p class="section-subtitle">Background components publish liveness here so clients can see scheduler and app-loop health without inspecting logs.</p>
+            </div>
+            <span class="status-chip @(health.DegradedHeartbeatCount == 0 ? "status-ready" : "status-warning")">
+                @(health.DegradedHeartbeatCount == 0 ? "Healthy" : $"{health.DegradedHeartbeatCount} need attention")
+            </span>
+        </div>
+
+        @if (runtime.Heartbeats.Count == 0)
+        {
+            <div class="empty-state">
+                <h3 class="h5">No heartbeat data yet</h3>
+                <p>The runtime has not published control-plane heartbeats yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="stack-list">
+                @foreach (var heartbeat in runtime.Heartbeats.OrderBy(heartbeat => heartbeat.DisplayName, StringComparer.OrdinalIgnoreCase))
+                {
+                    <div class="list-card">
+                        <div class="list-card-header">
+                            <div>
+                                <h3 class="list-card-title">@heartbeat.DisplayName</h3>
+                                <p class="list-card-subtitle">@heartbeat.ComponentType · @heartbeat.ComponentId</p>
+                            </div>
+                            <span class="status-chip @GetHeartbeatStatusClass(heartbeat.Status)">@heartbeat.Status</span>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="detail-label">Last seen</span>
+                                <p class="detail-value">@heartbeat.LastSeenAt.ToLocalTime().ToString("g")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Last healthy</span>
+                                <p class="detail-value">@(heartbeat.LastHealthyAt?.ToLocalTime().ToString("g") ?? "Never")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Next expected</span>
+                                <p class="detail-value">@(heartbeat.NextExpectedAt?.ToLocalTime().ToString("g") ?? "Not set")</p>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(heartbeat.Detail))
+                        {
+                            <p class="mb-0">@heartbeat.Detail</p>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private RuntimeSummary? runtime;
+    private HealthSummary? health;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            if (!ApiClient.HasBootstrapToken)
+            {
+                runtime = null;
+                health = null;
+                return;
+            }
+
+            runtime = await ApiClient.GetRuntimeAsync();
+            health = await ApiClient.GetHealthAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private static string GetHeartbeatStatusClass(string? status)
+        => status?.ToLowerInvariant() switch
+        {
+            "healthy" => "status-ready",
+            "running" => "status-ready",
+            "starting" => "status-warning",
+            "degraded" => "status-warning",
+            "stopping" => "status-neutral",
+            _ => "status-error"
+        };
+
+    private static string GetRuntimeHealthClass(string? status)
+        => status?.ToLowerInvariant() switch
+        {
+            "healthy" or "running" or "idle" or "ready" => "status-ready",
+            "starting" or "degraded" => "status-warning",
+            "no-heartbeat" or "inactive" => "status-neutral",
+            _ => "status-error"
+        };
+
+    private static string GetPersistenceClass(bool isEphemeral)
+        => isEphemeral ? "status-info" : "status-warning";
+
+    private static string GetOverrideSourceClass(string? source)
+        => string.Equals(source, "group-override", StringComparison.OrdinalIgnoreCase)
+            ? "status-info"
+            : "status-neutral";
+
+    private static string FormatRuntimeHealthLabel(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return "Unknown";
+        }
+
+        return status.Replace('-', ' ');
+    }
+}

@@ -1,0 +1,28 @@
+# Build outputs
+**/bin/
+**/obj/
+dist/
+
+# Test projects
+tests/
+
+# Functional test scaffolds (not needed in the image)
+functional/
+
+# Dev tooling
+.git/
+.github/
+.vs/
+*.user
+*.suo
+
+# Docs
+docs/
+*.md
+
+# Local data (never bake data into the image)
+store/
+groups/
+data/
+.env
+*.env

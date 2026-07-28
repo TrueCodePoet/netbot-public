@@ -1,0 +1,100 @@
+@page "/login"
+@using netbot.Web.Services
+@inject NetbotControlApiClient ApiClient
+@inject NavigationManager Navigation
+
+<PageTitle>Login</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Access</p>
+        <h1>Operator login</h1>
+        <p class="page-summary">Authenticate this browser with a persisted admin bootstrap token. Token rotation now lives in Settings so login stays focused.</p>
+    </div>
+    <div class="page-actions">
+        <a class="pill-link" href="settings">Settings</a>
+        <a class="pill-link" href="setup">Setup</a>
+    </div>
+</div>
+
+@if (message is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Operator session updated</h2>
+        <p>@message</p>
+    </div>
+}
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Login failed</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+
+@if (ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">This browser already has an operator token</h2>
+        <p>You can continue to the dashboard, clear the local session, or go to settings if you need to rotate credentials.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="/">Open dashboard</a>
+            <a class="btn btn-outline-primary" href="settings">Open settings</a>
+            <button class="btn btn-outline-secondary" @onclick="Logout">Clear local token</button>
+        </div>
+    </div>
+}
+
+<div class="surface-card @(ApiClient.HasBootstrapToken ? "section-spacer" : string.Empty)">
+    <div class="form-shell">
+        <div>
+            <label class="field-label">Persisted admin bootstrap token</label>
+            <input class="form-control" type="@(showBootstrapToken ? "text" : "password")" @bind="bootstrapToken" />
+            <div class="toolbar-inline mt-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="(() => showBootstrapToken = !showBootstrapToken)">@(showBootstrapToken ? "Hide" : "Reveal")</button>
+            </div>
+            <p class="field-help">This token is stored only in the browser session managed by the control-plane client.</p>
+        </div>
+        <div class="page-actions">
+            <button class="btn btn-primary" @onclick="LoginAsync">Sign in</button>
+            <button class="btn btn-outline-secondary" @onclick="Logout">Clear</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string bootstrapToken = string.Empty;
+    private bool showBootstrapToken;
+    private string? message;
+    private string? errorMessage;
+
+    private async Task LoginAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            var payload = await ApiClient.ExchangeTokenAsync(bootstrapToken);
+            if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+            {
+                errorMessage = "Login failed.";
+                return;
+            }
+
+            ApiClient.SetBootstrapToken(bootstrapToken);
+            message = "Authenticated.";
+            Navigation.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void Logout()
+    {
+        ApiClient.ClearBootstrapToken();
+        message = "Cleared local credentials.";
+        errorMessage = null;
+    }
+}

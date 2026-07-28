@@ -1,0 +1,8 @@
+{
+  "name": "echo-typescript",
+  "description": "Echo stdin using TypeScript",
+  "runtime": "typescript",
+  "entryPoint": "examples/ts-echo/echo.ts",
+  "workingDirectory": "examples/ts-echo",
+  "timeoutSeconds": 30
+}

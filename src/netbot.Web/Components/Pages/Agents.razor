@@ -1,0 +1,737 @@
+@page "/agents"
+@using netbot.Web.Services
+@using System.Text.Json
+@inject NetbotControlApiClient ApiClient
+
+<PageTitle>Agents</PageTitle>
+
+<div class="page-header">
+    <div class="page-title-block">
+        <p class="page-kicker">Operations</p>
+        <h1>Agents</h1>
+        <p class="page-summary">Select an agent to inspect runtime configuration, heartbeat state, access credentials, and live control-plane chat without scanning a wall of IDs.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-outline-primary" @onclick="LoadAgentsAsync">Refresh</button>
+    </div>
+</div>
+
+@if (errorMessage is not null)
+{
+    <div class="callout callout-danger">
+        <h2 class="h5 mb-0">Agent data could not be loaded</h2>
+        <p>@errorMessage</p>
+    </div>
+}
+@if (statusMessage is not null)
+{
+    <div class="callout callout-success">
+        <h2 class="h5 mb-0">Agent updated</h2>
+        <p>@statusMessage</p>
+    </div>
+}
+
+@if (!ApiClient.HasBootstrapToken)
+{
+    <div class="callout callout-info hero-card">
+        <h2 class="h4 mb-0">Sign in to manage agents</h2>
+        <p>The agents view uses authenticated control-plane APIs to show runtime config, heartbeat, and access-key operations.</p>
+        <div class="page-actions">
+            <a class="btn btn-primary" href="login">Operator login</a>
+        </div>
+    </div>
+}
+else if (agents is null)
+{
+    <div class="empty-state">
+        <h2 class="h4">Loading agents</h2>
+        <p>Fetching the registered agent roster and selecting the current detail panel.</p>
+    </div>
+}
+else if (agents.Count == 0)
+{
+    <div class="empty-state">
+        <h2 class="h4">No agents registered</h2>
+        <p>Agent records will appear here after groups are provisioned into the control plane.</p>
+    </div>
+}
+else
+{
+    <div class="metric-grid">
+        <div class="metric-card">
+            <p class="metric-label">Total agents</p>
+            <p class="metric-value">@agents.Count</p>
+            <p class="metric-note">All registered control-plane agents.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Persistent</p>
+            <p class="metric-value">@agents.Count(agent => !agent.IsEphemeral)</p>
+            <p class="metric-note">Agents that keep their own long-lived workspace.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Access keys</p>
+            <p class="metric-value">@agents.Count(agent => agent.AccessKeyConfigured)</p>
+            <p class="metric-note">Agents currently allowed to authenticate directly.</p>
+        </div>
+        <div class="metric-card">
+            <p class="metric-label">Heartbeat seen</p>
+            <p class="metric-value">@agents.Count(agent => agent.LastHeartbeatAt is not null)</p>
+            <p class="metric-note">Agents that have reported runtime heartbeat data.</p>
+        </div>
+    </div>
+
+    <div class="split-layout section-spacer">
+        <div class="surface-card">
+            <div class="section-heading">
+                <div>
+                    <h2 class="h4 mb-1">Agent roster</h2>
+                    <p class="section-subtitle">Pick an agent to inspect details and run control-plane chat turns.</p>
+                </div>
+            </div>
+            <div class="stack-list">
+                @foreach (var agent in agents.OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    <div class="list-card">
+                        <div class="list-card-header">
+                            <div>
+                                <h3 class="list-card-title">@agent.Name</h3>
+                                <p class="list-card-subtitle mono-inline">@agent.Jid</p>
+                            </div>
+                            <div class="toolbar-inline">
+                                <span class="status-chip @GetAgentLifecycleClass(agent)">@GetAgentLifecycleLabel(agent)</span>
+                                <span class="status-chip @GetAgentPersistenceClass(agent)">@GetAgentPersistenceLabel(agent)</span>
+                            </div>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="detail-label">Folder</span>
+                                <p class="detail-value">@agent.Folder</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Access</span>
+                                <p class="detail-value">@(agent.AccessKeyConfigured ? "Configured" : "Missing")</p>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Heartbeat</span>
+                                <p class="detail-value">@(agent.LastHeartbeatAt?.ToLocalTime().ToString("g") ?? "Not reported")</p>
+                            </div>
+                        </div>
+                        <div class="action-row">
+                            <button class="btn @(IsSelected(agent.AgentId) ? "btn-primary" : "btn-outline-primary") btn-sm" @onclick="() => LoadConfigAsync(agent.AgentId)">@(IsSelected(agent.AgentId) ? "Selected" : "Inspect")</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div>
+            @if (selectedAgentConfig is null)
+            {
+                <div class="empty-state">
+                    <h2 class="h4">Select an agent</h2>
+                    <p>Use the roster to load runtime configuration, key management actions, and chat history for a specific agent.</p>
+                </div>
+            }
+            else
+            {
+                <div class="surface-card">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="h4 mb-1">@selectedAgentConfig.Name</h2>
+                            <p class="section-subtitle">Focused detail for the selected agent.</p>
+                        </div>
+                        <div class="toolbar-inline">
+                            <span class="status-chip @GetAgentLifecycleClass(selectedAgent)">@GetAgentLifecycleLabel(selectedAgent)</span>
+                            <span class="status-chip @GetAgentPersistenceClass(selectedAgent)">@GetAgentPersistenceLabel(selectedAgent)</span>
+                        </div>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">Agent ID</span>
+                            <p class="detail-value mono-inline">@selectedAgentConfig.AgentId</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Folder</span>
+                            <p class="detail-value">@selectedAgentConfig.Folder</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Trigger</span>
+                            <p class="detail-value">@(selectedAgentConfig.RequiresTrigger ? selectedAgentConfig.TriggerPattern : "Always active")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Parent</span>
+                            <p class="detail-value">@(selectedAgentConfig.ParentFolder ?? "Root agent")</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="surface-card section-spacer">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="h4 mb-1">Runtime configuration</h2>
+                            <p class="section-subtitle">The effective runtime shape currently generated for this agent.</p>
+                        </div>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">Engine</span>
+                            <p class="detail-value">@selectedAgentConfig.Runtime.Engine</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Model</span>
+                            <p class="detail-value">@(selectedAgentConfig.Runtime.Model ?? "Default")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Reasoning</span>
+                            <p class="detail-value">@(selectedAgentConfig.Runtime.ReasoningEffort ?? "off")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Config source</span>
+                            <p class="detail-value">@selectedAgentConfig.Runtime.OverrideSource</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Runtime session</span>
+                            <p class="detail-value mono-inline">@(selectedAgentConfig.CurrentRuntimeSessionId ?? "No active runtime session")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Permissions</span>
+                            <p class="detail-value">@(selectedAgentConfig.Runtime.AllowedPermissions.Count == 0 ? "No extra permissions" : string.Join(", ", selectedAgentConfig.Runtime.AllowedPermissions))</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Agent tools</span>
+                            <p class="detail-value">@(selectedAgentConfig.Runtime.AllowedAgentTools.Count == 0 ? "No agent tools allowed" : string.Join(", ", selectedAgentConfig.Runtime.AllowedAgentTools))</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Channel scope</span>
+                            <p class="detail-value">@(selectedAgentConfig.Runtime.AllowedChannels.Count == 0 ? "Platform default" : string.Join(", ", selectedAgentConfig.Runtime.AllowedChannels))</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="surface-card section-spacer">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="h4 mb-1">Agent policy</h2>
+                            <p class="section-subtitle">Control which runtime permissions, task tools, and channel targets this agent may use.</p>
+                        </div>
+                    </div>
+                    <div class="detail-grid">
+                        <div>
+                            <span class="field-label">Runtime permissions</span>
+                            @foreach (var permission in PermissionOptions)
+                            {
+                                <div class="form-check">
+                                    <input id="perm-@permission" class="form-check-input" type="checkbox" checked="@editablePermissions.Contains(permission)" @onchange="args => SetSelection(editablePermissions, permission, args)" />
+                                    <label class="form-check-label" for="perm-@permission">@permission</label>
+                                </div>
+                            }
+                        </div>
+                        <div>
+                            <span class="field-label">Allowed agent tools</span>
+                            @foreach (var tool in selectedAgentConfig.Runtime.AvailableAgentTools)
+                            {
+                                <div class="form-check mb-2">
+                                    <input id="tool-@tool.Id" class="form-check-input" type="checkbox" checked="@editableToolIds.Contains(tool.Id)" @onchange="args => SetSelection(editableToolIds, tool.Id, args)" />
+                                    <label class="form-check-label" for="tool-@tool.Id">@tool.DisplayName</label>
+                                    <div class="helper-text">@tool.Description</div>
+                                </div>
+                            }
+                        </div>
+                        <div>
+                            <span class="field-label">Allowed channels</span>
+                            @if (availableChannels.Count == 0)
+                            {
+                                <p class="helper-text mb-0">No channel manifests are currently loaded.</p>
+                            }
+                            else
+                            {
+                                @foreach (var channel in availableChannels)
+                                {
+                                    <div class="form-check mb-2">
+                                        <input id="channel-@channel.ChannelId" class="form-check-input" type="checkbox" checked="@editableChannelIds.Contains(channel.ChannelId)" @onchange="args => SetSelection(editableChannelIds, channel.ChannelId, args)" />
+                                        <label class="form-check-label" for="channel-@channel.ChannelId">@channel.ChannelName (@channel.ChannelId)</label>
+                                    </div>
+                                }
+                            }
+                        </div>
+                        <div>
+                            <label class="field-label" for="default-target-jid">Default target JID</label>
+                            <input id="default-target-jid" class="form-control" @bind="editableDefaultTargetJid" @bind:event="oninput" />
+                            <p class="helper-text mb-0">Optional default reply destination for task tools. If left blank, tasks reply to the current channel when it is routable, otherwise the agent falls back to its primary registered JID.</p>
+                        </div>
+                    </div>
+                    <div class="form-check section-spacer">
+                        <input id="allow-cross-channel" class="form-check-input" type="checkbox" @bind="editableAllowCrossChannelResponses" />
+                        <label class="form-check-label" for="allow-cross-channel">Allow cross-channel responses for this agent</label>
+                    </div>
+                    <div class="page-actions section-spacer">
+                        <button class="btn btn-primary" @onclick="SaveAgentConfigAsync" disabled="@savingAgentConfig">@(savingAgentConfig ? "Saving..." : "Save policy")</button>
+                    </div>
+                </div>
+
+                <div class="surface-card section-spacer">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="h4 mb-1">Access and heartbeat</h2>
+                            <p class="section-subtitle">Issue or revoke agent access keys and inspect the last heartbeat payload.</p>
+                        </div>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">Access key</span>
+                            <p class="detail-value">@(selectedAgent?.AccessKeyConfigured == true ? "Configured" : "Missing")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Last heartbeat</span>
+                            <p class="detail-value">@(selectedAgent?.LastHeartbeatAt?.ToLocalTime().ToString("g") ?? "No heartbeat received")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Heartbeat status</span>
+                            <p class="detail-value">@(selectedAgent?.LastHeartbeatStatus ?? "Unknown")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Heartbeat runtime session</span>
+                            <p class="detail-value mono-inline">@(selectedAgent is null ? "Unknown" : GetHeartbeatRuntimeSessionId(selectedAgent) ?? "None reported")</p>
+                        </div>
+                    </div>
+                    @if (selectedAgent is not null && !string.IsNullOrWhiteSpace(GetHeartbeatDetails(selectedAgent)))
+                    {
+                        <div class="callout callout-info section-spacer">
+                            <h3 class="h6 mb-0">Heartbeat details</h3>
+                            <p>@GetHeartbeatDetails(selectedAgent)</p>
+                        </div>
+                    }
+                    <div class="action-row section-spacer">
+                        <button class="btn btn-outline-success btn-sm" @onclick="() => IssueKeyAsync(selectedAgentConfig.AgentId)">Issue access key</button>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => RevokeKeyAsync(selectedAgentConfig.AgentId)">Revoke access key</button>
+                    </div>
+                </div>
+
+                <div class="surface-card section-spacer">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="h4 mb-1">Live session chat</h2>
+                            <p class="section-subtitle">Run a real turn through the selected agent and keep the persisted session in view.</p>
+                        </div>
+                    </div>
+                    <div class="detail-grid mb-3">
+                        <div class="detail-item">
+                            <span class="detail-label">Persisted session</span>
+                            <p class="detail-value mono-inline">@(selectedAgentChat?.PersistedSessionId ?? selectedAgentConfig.CurrentRuntimeSessionId ?? "No persisted session")</p>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Chat mode</span>
+                            <p class="detail-value">@(startNewSession ? "Start fresh session on next turn" : "Continue current session")</p>
+                        </div>
+                    </div>
+
+                    @if (chatStreamEvents.Count > 0 || chatInFlight)
+                    {
+                        <div class="feed-panel mb-3">
+                            <div class="section-heading mb-2">
+                                <h3 class="h6">Live run feed</h3>
+                            </div>
+                            @if (chatInFlight && chatStreamEvents.Count == 0)
+                            {
+                                <p class="helper-text">Waiting for runtime events...</p>
+                            }
+                            @foreach (var streamEvent in chatStreamEvents)
+                            {
+                                <div class="message-bubble">
+                                    <div class="message-meta">
+                                        <strong>@streamEvent.EventType</strong>
+                                        <span>@streamEvent.OccurredAt.ToLocalTime().ToString("g")</span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(streamEvent.Text))
+                                    {
+                                        <div style="white-space: pre-wrap;">@streamEvent.Text</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="transcript-panel mb-3">
+                        @if (selectedAgentChat?.Transcript?.Count > 0)
+                        {
+                            @foreach (var message in selectedAgentChat.Transcript)
+                            {
+                                <div class="message-bubble @(message.IsOperator ? "message-bubble-operator" : string.Empty)">
+                                    <div class="message-meta">
+                                        <strong>@(message.IsOperator ? "Operator" : message.Sender)</strong>
+                                        <span>@message.Timestamp.ToLocalTime().ToString("g")</span>
+                                    </div>
+                                    <div style="white-space: pre-wrap;">@message.Content</div>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <p class="helper-text mb-0">No control-plane chat history yet.</p>
+                        }
+                    </div>
+
+                    <div class="form-shell">
+                        <div>
+                            <label class="field-label" for="agent-chat-input">Message</label>
+                            <textarea id="agent-chat-input" class="form-control" rows="4" @bind="chatInput" @bind:event="oninput"></textarea>
+                        </div>
+                        <div class="form-check">
+                            <input id="agent-chat-new-session" class="form-check-input" type="checkbox" @bind="startNewSession" />
+                            <label class="form-check-label" for="agent-chat-new-session">Start a new persisted session for the next turn</label>
+                        </div>
+                        <div class="page-actions">
+                            <button class="btn btn-primary" @onclick="SendChatAsync" disabled="@chatInFlight">
+                                @(chatInFlight ? "Sending..." : "Send to agent")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AgentSummary>? agents;
+    private AgentConfigSummary? selectedAgentConfig;
+    private AgentSummary? selectedAgent;
+    private AgentSessionChatSnapshot? selectedAgentChat;
+    private IReadOnlyList<ChannelSummary> availableChannels = [];
+    private string chatInput = string.Empty;
+    private bool startNewSession;
+    private bool chatInFlight;
+    private bool savingAgentConfig;
+    private HashSet<string> editablePermissions = new(StringComparer.Ordinal);
+    private HashSet<string> editableToolIds = new(StringComparer.Ordinal);
+    private HashSet<string> editableChannelIds = new(StringComparer.OrdinalIgnoreCase);
+    private string editableDefaultTargetJid = string.Empty;
+    private bool editableAllowCrossChannelResponses;
+    private List<AgentSessionChatEvent> chatStreamEvents = [];
+    private string? errorMessage;
+    private string? statusMessage;
+    private static readonly string[] PermissionOptions =
+    [
+        "read",
+        "write",
+        "shell",
+        "url",
+        "mcp",
+        "custom-tool"
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAgentsAsync();
+    }
+
+    private async Task LoadAgentsAsync()
+    {
+        try
+        {
+            errorMessage = null;
+            if (!ApiClient.HasBootstrapToken)
+            {
+                agents = null;
+                selectedAgent = null;
+                selectedAgentConfig = null;
+                selectedAgentChat = null;
+                return;
+            }
+
+            agents = await ApiClient.GetAgentsAsync();
+            availableChannels = await ApiClient.GetChannelsAsync();
+            if (agents.Count == 0)
+            {
+                selectedAgent = null;
+                selectedAgentConfig = null;
+                selectedAgentChat = null;
+                return;
+            }
+
+            var selectionId = selectedAgentConfig?.AgentId;
+            var selected = selectionId is null
+                ? agents[0]
+                : agents.FirstOrDefault(agent => string.Equals(agent.AgentId, selectionId, StringComparison.Ordinal)) ?? agents[0];
+
+            await LoadConfigAsync(selected.AgentId, suppressStatus: true);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task LoadConfigAsync(string agentId)
+        => await LoadConfigAsync(agentId, suppressStatus: false);
+
+    private async Task LoadConfigAsync(string agentId, bool suppressStatus)
+    {
+        try
+        {
+            errorMessage = null;
+            selectedAgentConfig = await ApiClient.GetAgentConfigAsync(agentId);
+            selectedAgent = agents?.FirstOrDefault(agent => string.Equals(agent.AgentId, agentId, StringComparison.Ordinal));
+            if (!suppressStatus)
+            {
+                statusMessage = selectedAgentConfig is null ? "No config returned." : $"Loaded config for {selectedAgentConfig.Name}.";
+            }
+
+            if (selectedAgentConfig is not null)
+            {
+                selectedAgentChat = await ApiClient.GetSessionChatAsync(selectedAgentConfig.Folder);
+                SyncEditableRuntimeConfig();
+            }
+
+            chatStreamEvents = [];
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task SaveAgentConfigAsync()
+    {
+        if (selectedAgentConfig is null || savingAgentConfig)
+        {
+            return;
+        }
+
+        try
+        {
+            savingAgentConfig = true;
+            errorMessage = null;
+            var response = await ApiClient.UpdateAgentConfigAsync(
+                selectedAgentConfig.AgentId,
+                new AgentRuntimeConfigUpdateRequest(
+                    selectedAgentConfig.Runtime.Engine,
+                    selectedAgentConfig.Runtime.Model,
+                    selectedAgentConfig.Runtime.ReasoningEffort,
+                    selectedAgentConfig.Runtime.BotRuntimeImage,
+                    editablePermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+                    editableToolIds.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+                    editableChannelIds.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    string.IsNullOrWhiteSpace(editableDefaultTargetJid) ? null : editableDefaultTargetJid.Trim(),
+                    editableAllowCrossChannelResponses));
+
+            selectedAgentConfig = response?.Payload ?? selectedAgentConfig;
+            statusMessage = response?.Message ?? $"Updated runtime policy for {selectedAgentConfig.Name}.";
+            await LoadAgentsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            savingAgentConfig = false;
+        }
+    }
+
+    private async Task IssueKeyAsync(string agentId)
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.IssueAgentAccessKeyAsync(agentId);
+            statusMessage = result?.Payload is null
+                ? result?.Message
+                : $"{result.Message} Access key: {result.Payload.AccessKey}";
+            await LoadAgentsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task RevokeKeyAsync(string agentId)
+    {
+        try
+        {
+            errorMessage = null;
+            var result = await ApiClient.RevokeAgentAccessKeyAsync(agentId);
+            statusMessage = result?.Message;
+            await LoadAgentsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task SendChatAsync()
+    {
+        if (selectedAgentConfig is null || string.IsNullOrWhiteSpace(chatInput) || chatInFlight)
+        {
+            return;
+        }
+
+        try
+        {
+            chatInFlight = true;
+            errorMessage = null;
+            chatStreamEvents = [];
+            var message = chatInput.Trim();
+            AgentSessionChatTurnResult? finalResult = null;
+
+            await foreach (var envelope in ApiClient.StreamSessionChatAsync(
+                selectedAgentConfig.Folder,
+                new SessionChatTurnRequest(message, startNewSession)))
+            {
+                if (string.Equals(envelope.Kind, "event", StringComparison.OrdinalIgnoreCase) && envelope.Event is not null)
+                {
+                    chatStreamEvents.Add(envelope.Event);
+                    await InvokeAsync(StateHasChanged);
+                    continue;
+                }
+
+                if (string.Equals(envelope.Kind, "result", StringComparison.OrdinalIgnoreCase) && envelope.Result is not null)
+                {
+                    finalResult = envelope.Result;
+                }
+            }
+
+            selectedAgentChat = finalResult is null
+                ? selectedAgentChat
+                : new AgentSessionChatSnapshot(
+                    finalResult.GroupFolder,
+                    finalResult.AgentId,
+                    finalResult.AgentName,
+                    finalResult.PersistedSessionId,
+                    finalResult.Transcript);
+            statusMessage = finalResult is null
+                ? "Agent did not return a response."
+                : finalResult.Succeeded
+                    ? finalResult.RetriedWithFreshSession
+                        ? $"Previous persisted session was stale. Started a fresh session and received a reply from {(finalResult.PersistedSessionId ?? "a transient session")}."
+                        : $"Agent replied from {(finalResult.PersistedSessionId ?? "a transient session")}."
+                    : finalResult.RetriedWithFreshSession
+                        ? $"Previous persisted session was stale. Fresh-session retry failed: {finalResult.Error ?? "Agent did not return a response."}"
+                        : finalResult.Error ?? "Agent did not return a response.";
+            chatInput = string.Empty;
+            startNewSession = false;
+            await LoadAgentsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            chatInFlight = false;
+        }
+    }
+
+    private static string? GetHeartbeatDetails(AgentSummary agent)
+        => TryReadHeartbeatProperty(agent.LastHeartbeatDetailsJson, "details");
+
+    private static string? GetHeartbeatRuntimeSessionId(AgentSummary agent)
+        => TryReadHeartbeatProperty(agent.LastHeartbeatDetailsJson, "runtimeSessionId");
+
+    private static string? TryReadHeartbeatProperty(string? json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void SyncEditableRuntimeConfig()
+    {
+        if (selectedAgentConfig is null)
+        {
+            editablePermissions.Clear();
+            editableToolIds.Clear();
+            editableChannelIds.Clear();
+            editableDefaultTargetJid = string.Empty;
+            editableAllowCrossChannelResponses = false;
+            return;
+        }
+
+        editablePermissions = selectedAgentConfig.Runtime.AllowedPermissions.ToHashSet(StringComparer.Ordinal);
+        editableToolIds = selectedAgentConfig.Runtime.AllowedAgentTools.ToHashSet(StringComparer.Ordinal);
+        editableChannelIds = selectedAgentConfig.Runtime.AllowedChannels.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        editableDefaultTargetJid = selectedAgentConfig.Runtime.DefaultTargetJid ?? string.Empty;
+        editableAllowCrossChannelResponses = selectedAgentConfig.Runtime.AllowCrossChannelResponses;
+    }
+
+    private static void SetSelection(HashSet<string> target, string value, ChangeEventArgs args)
+    {
+        if (bool.TryParse(args.Value?.ToString(), out var selected) && selected)
+        {
+            target.Add(value);
+            return;
+        }
+
+        target.Remove(value);
+    }
+
+    private bool IsSelected(string agentId)
+        => string.Equals(selectedAgentConfig?.AgentId, agentId, StringComparison.Ordinal);
+
+    private static string GetAgentLifecycleLabel(AgentSummary? agent)
+    {
+        if (agent is null)
+        {
+            return "Unknown";
+        }
+
+        if (!string.IsNullOrWhiteSpace(agent.LastHeartbeatStatus))
+        {
+            return agent.LastHeartbeatStatus!;
+        }
+
+        return "No heartbeat";
+    }
+
+    private static string GetAgentLifecycleClass(AgentSummary? agent)
+    {
+        if (agent is null)
+        {
+            return "status-neutral";
+        }
+
+        return agent.LastHeartbeatStatus?.ToLowerInvariant() switch
+        {
+            "running" or "idle" or "ready" => "status-ready",
+            "healthy" => "status-ready",
+            "starting" => "status-warning",
+            "failed" => "status-error",
+            _ => "status-neutral"
+        };
+    }
+
+    private static string GetAgentPersistenceLabel(AgentSummary? agent)
+    {
+        if (agent is null)
+        {
+            return "Unknown";
+        }
+
+        return agent.IsEphemeral ? "Ephemeral" : "Persistent";
+    }
+
+    private static string GetAgentPersistenceClass(AgentSummary? agent)
+    {
+        if (agent is null)
+        {
+            return "status-neutral";
+        }
+
+        return agent.IsEphemeral ? "status-info" : "status-warning";
+    }
+}

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/netbot.App/netbot.App.csproj" />
+    <Project Path="src/netbot.Api/netbot.Api.csproj" />
+    <Project Path="src/netbot.Channels.WhatsApp/netbot.Channels.WhatsApp.csproj" />
+    <Project Path="src/netbot.Core/netbot.Core.csproj" />
+    <Project Path="src/netbot.Infrastructure/netbot.Infrastructure.csproj" />
+    <Project Path="src/netbot.Web/netbot.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/netbot.Core.Tests/netbot.Core.Tests.csproj" />
+    <Project Path="tests/netbot.Infrastructure.Tests/netbot.Infrastructure.Tests.csproj" />
+    <Project Path="tests/netbot.Integration.Tests/netbot.Integration.Tests.csproj" />
+    <Project Path="tests/netbot.Web.Tests/netbot.Web.Tests.csproj" />
+  </Folder>
+</Solution>

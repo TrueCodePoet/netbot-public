@@ -36,13 +36,20 @@ ScaffoldingReadMe.txt
 # NuGet Symbol Packages
 *.snupkg
 
-# dotenv environment variables file
-.env
-
 # Others
 ~$*
 *~
 CodeCoverage/
+
+# Local environment overrides
+.env.local
+/build/
+/run/
+/data/
+/store/*.db
+/.claude/
+**/node_modules/
+channels/*/package-lock.json
 
 # MSBuild Binary and Structured Log
 *.binlog
@@ -55,3 +62,29 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+build/runtime-logs/netbot-app.stderr.log
+build/runtime-logs/netbot-app.stderr.log
+
+# netbot local runtime output
+/build/runtime-bin/
+/build/runtime-logs/
+/build/local-plane-bundle/
+/build/review-secrets/
+/build/tmp/
+/data/netbot.pid
+/data/*.log
+/data/*.log.err
+/data/*.err
+/data/ipc/errors/
+/data/ipc/channels/*/status/
+/data/runtime-agent-tools/
+/data/sessions/*/bridge-session.json
+/data/sessions/**/.claude/
+/data/sessions/**/.claude.json
+/data/sessions/**/.npm/
+/data/sessions/*/copilot-config/session-state/
+/groups/*/status.json
+/store/messages.db
+/store/channel-secrets.v1.json
+/store/channel-secrets.v1.key
+/src/netbot.Api/store/

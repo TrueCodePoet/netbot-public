@@ -1,0 +1,54 @@
+{
+  "id": "signal-ts",
+  "name": "Signal (TypeScript)",
+  "description": "Signal channel adapter using the signal-cli REST API (bbernhard/signal-cli-rest-api). Requires a separate signal-cli-rest-api container or service running with a registered phone number.",
+  "version": "1.0.0",
+  "image": "netbot-channel-signal-ts:local",
+  "dockerfile": "./Dockerfile",
+  "autoBuild": true,
+  "autoPull": false,
+  "restartPolicy": "on-failure",
+  "maxRestarts": 5,
+  "ipcProtocolVersion": "1",
+  "env": [
+    {
+      "name": "SIGNAL_PHONE_NUMBER",
+      "description": "Phone number registered with signal-cli (E.164 format, e.g. +15551234567).",
+      "required": true,
+      "secret": false
+    },
+    {
+      "name": "SIGNAL_API_URL",
+      "description": "Base URL of the signal-cli REST API container, e.g. http://signal-cli-rest-api:8080",
+      "required": true,
+      "secret": false
+    },
+    {
+      "name": "TRIGGER_PATTERN",
+      "description": "Optional: respond to messages matching this regex in a group even without a mention. Default: respond to all messages.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll signal-cli REST API for new messages. Default: 2000.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "IPC_POLL_INTERVAL_MS",
+      "description": "How often (ms) to poll the outbound IPC folder. Default: 500.",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "STATUS_INTERVAL_MS",
+      "description": "How often (ms) to write status/current.json. Default: 30000.",
+      "required": false,
+      "secret": false
+    }
+  ],
+  "mounts": [],
+  "ownsJidPatterns": ["@signal-ts", "@signal-ts.group"],
+  "capabilities": ["send", "typing"]
+}
